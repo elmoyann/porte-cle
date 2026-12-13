@@ -7,7 +7,10 @@ export interface ClusterPositions {
   [outfitId: string]: Point
 }
 
-const STORAGE_PREFIX = 'porte-cle-cluster-layout:'
+const STORAGE_PREFIX = 'porte-cle-cluster-layout-v2:'
+
+export const PIECE_PAD_X = 78
+export const PIECE_PAD_Y = 108
 
 export function layoutStorageKey(by: string, groupKey: string): string {
   return `${STORAGE_PREFIX}${by}:${groupKey}`
@@ -41,28 +44,49 @@ export function defaultClusterPositions(
   const cx = width / 2
   const cy = height / 2
   const n = Math.max(ids.length, 1)
-  const radius = Math.min(width, height) * (n === 1 ? 0 : 0.22)
+  const radius = Math.min(width * 0.32, height * 0.34, 70 + n * 18)
 
   ids.forEach((id, i) => {
     if (n === 1) {
-      positions[id] = { x: cx, y: cy }
+      positions[id] = clampPoint({ x: cx, y: cy }, width, height)
+      return
+    }
+    if (n === 2) {
+      const gap = Math.min(92, width * 0.16)
+      positions[id] = clampPoint(
+        { x: cx + (i === 0 ? -gap : gap), y: cy + (i === 0 ? -10 : 12) },
+        width,
+        height,
+      )
       return
     }
     const angle = (i / n) * Math.PI * 2 - Math.PI / 2
     const wobble = ((i * 17) % 11) / 11
-    const r = radius * (0.72 + wobble * 0.45)
-    positions[id] = {
-      x: cx + Math.cos(angle) * r,
-      y: cy + Math.sin(angle) * r * 0.82,
-    }
+    const r = radius * (0.78 + wobble * 0.28)
+    positions[id] = clampPoint(
+      {
+        x: cx + Math.cos(angle) * r,
+        y: cy + Math.sin(angle) * r * 0.78,
+      },
+      width,
+      height,
+    )
   })
   return positions
 }
 
-export function clampPoint(p: Point, width: number, height: number, pad = 56): Point {
+export function clampPoint(
+  p: Point,
+  width: number,
+  height: number,
+  padX = PIECE_PAD_X,
+  padY = PIECE_PAD_Y,
+): Point {
+  const maxX = Math.max(padX, width - padX)
+  const maxY = Math.max(padY, height - padY)
   return {
-    x: Math.min(width - pad, Math.max(pad, p.x)),
-    y: Math.min(height - pad, Math.max(pad, p.y)),
+    x: Math.min(maxX, Math.max(padX, p.x)),
+    y: Math.min(maxY, Math.max(padY, p.y)),
   }
 }
 

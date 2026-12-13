@@ -567,7 +567,7 @@ textarea {
 
 .cluster-board {
   position: relative;
-  min-height: min(62vh, 520px);
+  min-height: min(72vh, 640px);
   overflow: hidden;
   touch-action: none;
   background:
@@ -580,7 +580,7 @@ textarea {
   position: absolute;
   left: 0;
   top: 0;
-  width: min(148px, 38vw);
+  width: min(118px, 30vw);
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -597,6 +597,14 @@ textarea {
 
 .cluster-piece .outfit-thumb-media {
   box-shadow: 0 1px 0 color-mix(in srgb, white 55%, transparent);
+}
+
+.cluster-piece .outfit-thumb-meta time {
+  font-size: 0.75rem;
+}
+
+.cluster-piece .outfit-thumb-meta p {
+  display: none;
 }
 
 .cluster-piece.is-hover {
