@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useObjectUrl } from '../hooks/useObjectUrl'
 import { useOutfits } from '../hooks/useOutfits'
@@ -62,20 +62,113 @@ function monthCells(year: number, month: number): Cell[] {
   return cells
 }
 
-function DayOutfit({ outfit }: { outfit: Outfit }) {
+function outfitLabel(outfit: Outfit): string {
+  return outfit.note?.trim() || outfit.vibe || outfit.season || 'Outfit'
+}
+
+function DayOutfit({ outfit, onOpen }: { outfit: Outfit; onOpen: () => void }) {
   const blobUrl = useObjectUrl(outfit.photoBlob)
   const src = blobUrl || outfit.photoUrl
-  const label = outfit.note?.trim() || outfit.vibe || outfit.season || 'Outfit'
+  const label = outfitLabel(outfit)
   const accent = outfit.colors[0] ? colorSwatch(outfit.colors[0]) : 'var(--celadon)'
 
   return (
-    <div className="cal-event" title={label}>
+    <button
+      type="button"
+      className="cal-event"
+      title={label}
+      aria-label={`Open ${label}`}
+      onClick={(event) => {
+        event.stopPropagation()
+        onOpen()
+      }}
+    >
       {src ? (
-        <img src={src} alt="" />
+        <img src={src} alt="" draggable={false} />
       ) : (
         <span className="cal-event-dot" style={{ background: accent }} />
       )}
       <span className="cal-event-label">{label}</span>
+    </button>
+  )
+}
+
+function EnlargedOutfit({ outfit }: { outfit: Outfit }) {
+  const blobUrl = useObjectUrl(outfit.photoBlob)
+  // Use the stored blob or original URL directly. Do not draw, resize, or recompress it.
+  const src = blobUrl || outfit.photoUrl
+  const label = outfitLabel(outfit)
+
+  return (
+    <figure className="photo-lightbox-figure">
+      {src ? (
+        <img
+          className="photo-lightbox-image"
+          src={src}
+          alt={label}
+          draggable={false}
+          decoding="async"
+        />
+      ) : (
+        <p className="photo-lightbox-empty">No photo saved for {label}.</p>
+      )}
+      <figcaption>{label}</figcaption>
+    </figure>
+  )
+}
+
+function DayLightbox({
+  iso,
+  outfits,
+  onClose,
+}: {
+  iso: string
+  outfits: Outfit[]
+  onClose: () => void
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  const title =
+    outfits.length === 1
+      ? outfitLabel(outfits[0])
+      : `${outfits.length} outfits`
+
+  return (
+    <div
+      className="photo-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Outfits for ${iso}`}
+      onClick={onClose}
+    >
+      <div className="photo-lightbox-bar">
+        <p>
+          {iso}
+          <span>{title}</span>
+        </p>
+        <button type="button" className="btn ghost photo-lightbox-close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div
+        className={'photo-lightbox-stage' + (outfits.length > 1 ? ' is-many' : '')}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {outfits.map((outfit) => (
+          <EnlargedOutfit key={outfit.id} outfit={outfit} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -84,6 +177,7 @@ export function Calendar() {
   const { outfits, loading, error } = useOutfits()
   const today = todayParts()
   const [cursor, setCursor] = useState({ y: today.y, m: today.m })
+  const [openDay, setOpenDay] = useState<string | null>(null)
 
   const byDate = useMemo(() => {
     const map = new Map<string, Outfit[]>()
@@ -101,6 +195,7 @@ export function Calendar() {
     year: 'numeric',
   })
   const todayISO = toISO(today.y, today.m, today.d)
+  const openOutfits = openDay ? (byDate.get(openDay) ?? []) : []
 
   function shiftMonth(delta: number) {
     setCursor((c) => {
@@ -166,8 +261,12 @@ export function Calendar() {
                 className={
                   'month-cal-cell' +
                   (cell.inMonth ? '' : ' is-outside') +
-                  (isToday ? ' is-today' : '')
+                  (isToday ? ' is-today' : '') +
+                  (dayOutfits.length > 0 ? ' has-outfits' : '')
                 }
+                onClick={() => {
+                  if (dayOutfits.length > 0) setOpenDay(cell.iso)
+                }}
               >
                 <div className="month-cal-daynum">
                   {cell.day === 1 && cell.inMonth
@@ -179,7 +278,7 @@ export function Calendar() {
                 </div>
                 <div className="month-cal-events">
                   {dayOutfits.map((outfit) => (
-                    <DayOutfit key={outfit.id} outfit={outfit} />
+                    <DayOutfit key={outfit.id} outfit={outfit} onOpen={() => setOpenDay(cell.iso)} />
                   ))}
                 </div>
               </div>
@@ -187,6 +286,9 @@ export function Calendar() {
           })}
         </div>
       </div>
+      {openDay && openOutfits.length > 0 ? (
+        <DayLightbox iso={openDay} outfits={openOutfits} onClose={() => setOpenDay(null)} />
+      ) : null}
     </section>
   )
 }
