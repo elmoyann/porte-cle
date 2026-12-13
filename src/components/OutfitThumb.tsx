@@ -15,7 +15,7 @@ export function OutfitThumb({ outfit, compact }: Props) {
     <article className={compact ? 'outfit-thumb compact' : 'outfit-thumb'}>
       <div className="outfit-thumb-media">
         {src ? (
-          <img src={src} alt="" loading="lazy" />
+          <img src={src} alt="" loading="lazy" draggable={false} />
         ) : (
           <div className="outfit-thumb-empty" aria-hidden="true">
             <span>no photo</span>

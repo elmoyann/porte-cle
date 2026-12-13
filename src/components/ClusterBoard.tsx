@@ -9,47 +9,78 @@ import {
 import { OutfitThumb } from './OutfitThumb'
 import {
   clampPoint,
-  defaultClusterPositions,
-  loadLayout,
-  saveLayout,
-  scaleFromCentroid,
+  defaultGroupedPositions,
+  loadBoardLayout,
+  saveBoardLayout,
+  scaleGroupsFromCentroids,
   type ClusterPositions,
   type Point,
 } from '../lib/clusterLayout'
 import type { ClusterBy, Outfit } from '../types'
 
-interface Props {
-  by: ClusterBy
-  groupKey: string
+export interface BoardGroup {
+  key: string
+  label: string
   items: Outfit[]
 }
 
+interface Props {
+  by: ClusterBy
+  groups: BoardGroup[]
+}
+
 interface DragState {
-  id: string
+  pieceKey: string
+  groupKey: string
   pointerId: number
   origin: Point
   start: Point
   neighbors: Record<string, Point>
 }
 
-export function ClusterBoard({ by, groupKey, items }: Props) {
+function pieceKey(groupKey: string, outfitId: string): string {
+  return `${groupKey}::${outfitId}`
+}
+
+export function ClusterBoard({ by, groups }: Props) {
   const boardRef = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 640, h: 420 })
+  const [size, setSize] = useState({ w: 720, h: 520 })
   const [positions, setPositions] = useState<ClusterPositions>({})
-  const [hoverId, setHoverId] = useState<string | null>(null)
-  const [hoverShift, setHoverShift] = useState<Point>({ x: 0, y: 0 })
-  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [hoverKey, setHoverKey] = useState<string | null>(null)
+  const [hoverShift, setHoverShift] = useState<Point>({ x: 0, y: -8 })
+  const [draggingKey, setDraggingKey] = useState<string | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const positionsRef = useRef(positions)
+  const sizeRef = useRef(size)
+  const groupsRef = useRef(groups)
 
-  const ids = useMemo(() => items.map((o) => o.id), [items])
+  sizeRef.current = size
+  groupsRef.current = groups
+
+  const pieces = useMemo(
+    () =>
+      groups.flatMap((group) =>
+        group.items.map((outfit) => ({
+          key: pieceKey(group.key, outfit.id),
+          groupKey: group.key,
+          outfit,
+        })),
+      ),
+    [groups],
+  )
+
+  const membership = useMemo(
+    () => groups.map((group) => `${group.key}:${group.items.map((item) => item.id).join(',')}`).join('|'),
+    [groups],
+  )
 
   useEffect(() => {
     const el = boardRef.current
     if (!el) return
     const measure = () => {
       const rect = el.getBoundingClientRect()
-      setSize({ w: Math.max(rect.width, 280), h: Math.max(rect.height, 320) })
+      const next = { w: Math.max(rect.width, 280), h: Math.max(rect.height, 360) }
+      setSize((prev) => (prev.w === next.w && prev.h === next.h ? prev : next))
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -58,104 +89,121 @@ export function ClusterBoard({ by, groupKey, items }: Props) {
   }, [])
 
   useEffect(() => {
-    const saved = loadLayout(by, groupKey)
-    const defaults = defaultClusterPositions(ids, size.w, size.h)
-    const next: ClusterPositions = {}
-    for (const id of ids) {
-      next[id] = saved[id]
-        ? clampPoint(saved[id], size.w, size.h)
-        : defaults[id]
-    }
-    positionsRef.current = next
-    setPositions(next)
-  }, [by, groupKey, ids, size.w, size.h])
-
-  const persist = useCallback(
-    (next: ClusterPositions) => {
-      saveLayout(by, groupKey, next)
-    },
-    [by, groupKey],
-  )
-
-  function onPointerDown(id: string, e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return
-    e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const current = positionsRef.current[id] ?? { x: size.w / 2, y: size.h / 2 }
-    const neighbors: Record<string, Point> = {}
-    for (const otherId of ids) {
-      if (otherId !== id) neighbors[otherId] = { ...(positionsRef.current[otherId] ?? current) }
-    }
-    dragRef.current = {
-      id,
-      pointerId: e.pointerId,
-      origin: { ...current },
-      start: { x: e.clientX, y: e.clientY },
-      neighbors,
-    }
-    setDraggingId(id)
-  }
-
-  function onPiecePointerMove(id: string, e: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== e.pointerId) {
-      if (hoverId === id && !draggingId) {
-        const rect = e.currentTarget.getBoundingClientRect()
-        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 12
-        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 10
-        setHoverShift({ x: nx, y: ny })
-      }
-      return
-    }
-
-    const dx = e.clientX - drag.start.x
-    const dy = e.clientY - drag.start.y
-    const nextPos = clampPoint(
-      { x: drag.origin.x + dx, y: drag.origin.y + dy },
+    const saved = loadBoardLayout(by)
+    const defaults = defaultGroupedPositions(
+      groups.map((group) => ({
+        key: group.key,
+        ids: group.items.map((item) => item.id),
+      })),
       size.w,
       size.h,
     )
+    const next: ClusterPositions = {}
+    for (const piece of pieces) {
+      next[piece.key] = saved[piece.key]
+        ? clampPoint(saved[piece.key], size.w, size.h)
+        : defaults[piece.key] ?? clampPoint({ x: size.w / 2, y: size.h / 2 }, size.w, size.h)
+    }
+    positionsRef.current = next
+    setPositions(next)
+    // membership captures group identity; size reclamps existing saved points
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [by, membership, size.w, size.h])
 
-    // Pull neighbors closer or farther based on how far this piece moved
-    // from its original neighbors' centroid.
+  const persist = useCallback(
+    (next: ClusterPositions) => {
+      saveBoardLayout(by, next)
+    },
+    [by],
+  )
+
+  const applyDrag = useCallback((clientX: number, clientY: number, pointerId: number) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== pointerId) return
+    const { w, h } = sizeRef.current
+    const dx = clientX - drag.start.x
+    const dy = clientY - drag.start.y
+    const nextPos = clampPoint({ x: drag.origin.x + dx, y: drag.origin.y + dy }, w, h)
     const neighborEntries = Object.entries(drag.neighbors)
-    const next: ClusterPositions = { ...positionsRef.current, [drag.id]: nextPos }
+    const next: ClusterPositions = { ...positionsRef.current, [drag.pieceKey]: nextPos }
 
     if (neighborEntries.length > 0) {
-      const ncx =
-        neighborEntries.reduce((s, [, p]) => s + p.x, 0) / neighborEntries.length
-      const ncy =
-        neighborEntries.reduce((s, [, p]) => s + p.y, 0) / neighborEntries.length
-      const startDist = Math.hypot(drag.origin.x - ncx, drag.origin.y - ncy) || 1
-      const nowDist = Math.hypot(nextPos.x - ncx, nextPos.y - ncy)
-      const factor = Math.min(1.55, Math.max(0.62, nowDist / startDist))
-
+      // Include the dragged piece so a two-piece group still has a center
+      // that is not the neighbor itself. Scaling around the neighbor alone
+      // leaves that neighbor in place.
+      const starts = [drag.origin, ...neighborEntries.map(([, p]) => p)]
+      const cx = starts.reduce((s, p) => s + p.x, 0) / starts.length
+      const cy = starts.reduce((s, p) => s + p.y, 0) / starts.length
+      const startDist = Math.hypot(drag.origin.x - cx, drag.origin.y - cy)
+      const nowDist = Math.hypot(nextPos.x - cx, nextPos.y - cy)
+      const factor =
+        startDist < 8 ? 1 : Math.min(1.7, Math.max(0.55, nowDist / startDist))
       for (const [oid, start] of neighborEntries) {
         next[oid] = clampPoint(
           {
-            x: ncx + (start.x - ncx) * factor,
-            y: ncy + (start.y - ncy) * factor,
+            x: cx + (start.x - cx) * factor,
+            y: cy + (start.y - cy) * factor,
           },
-          size.w,
-          size.h,
+          w,
+          h,
         )
       }
     }
 
     positionsRef.current = next
     setPositions(next)
-  }
+  }, [])
 
-  function onPiecePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return
-    persist(positionsRef.current)
-    dragRef.current = null
-    setDraggingId(null)
+  useEffect(() => {
+    function onMove(e: PointerEvent) {
+      if (!dragRef.current) return
+      applyDrag(e.clientX, e.clientY, e.pointerId)
+    }
+    function onUp(e: PointerEvent) {
+      if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return
+      persist(positionsRef.current)
+      dragRef.current = null
+      setDraggingKey(null)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+  }, [applyDrag, persist])
+
+  function onPointerDown(pieceKeyValue: string, groupKey: string, e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const current = positionsRef.current[pieceKeyValue] ?? { x: size.w / 2, y: size.h / 2 }
+    const neighbors: Record<string, Point> = {}
+    for (const piece of pieces) {
+      if (piece.groupKey === groupKey && piece.key !== pieceKeyValue) {
+        neighbors[piece.key] = { ...(positionsRef.current[piece.key] ?? current) }
+      }
+    }
+    dragRef.current = {
+      pieceKey: pieceKeyValue,
+      groupKey,
+      pointerId: e.pointerId,
+      origin: { ...current },
+      start: { x: e.clientX, y: e.clientY },
+      neighbors,
+    }
+    setDraggingKey(pieceKeyValue)
+    setHoverKey(null)
   }
 
   function spread(factor: number) {
+    const grouped = groupsRef.current.map((group) =>
+      group.items.map((item) => pieceKey(group.key, item.id)),
+    )
     setPositions((prev) => {
-      const next = scaleFromCentroid(prev, factor, size.w, size.h)
+      const next = scaleGroupsFromCentroids(prev, grouped, factor, sizeRef.current.w, sizeRef.current.h)
       positionsRef.current = next
       persist(next)
       return next
@@ -163,61 +211,101 @@ export function ClusterBoard({ by, groupKey, items }: Props) {
   }
 
   function resetLayout() {
-    const next = defaultClusterPositions(ids, size.w, size.h)
+    const next = defaultGroupedPositions(
+      groups.map((group) => ({
+        key: group.key,
+        ids: group.items.map((item) => item.id),
+      })),
+      size.w,
+      size.h,
+    )
     positionsRef.current = next
     setPositions(next)
     persist(next)
   }
 
+  const labels = groups.map((group) => {
+    const keys = group.items.map((item) => pieceKey(group.key, item.id))
+    const pts = keys.map((key) => positions[key]).filter(Boolean)
+    if (pts.length === 0) return null
+    const x = pts.reduce((s, p) => s + p.x, 0) / pts.length
+    const y = pts.reduce((s, p) => s + p.y, 0) / pts.length
+    return { key: group.key, label: group.label, count: group.items.length, x, y }
+  })
+
   return (
-    <div className="cluster-board-wrap">
+    <div className="cluster-board-wrap" data-clusters-ui="board">
       <div className="cluster-board-tools">
-        <button type="button" className="btn ghost" onClick={() => spread(0.82)}>
+        <button type="button" className="btn ghost" onClick={() => spread(0.78)}>
           Pull closer
         </button>
-        <button type="button" className="btn ghost" onClick={() => spread(1.22)}>
+        <button type="button" className="btn ghost" onClick={() => spread(1.28)}>
           Pull farther
         </button>
         <button type="button" className="btn ghost" onClick={resetLayout}>
           Reset
         </button>
       </div>
-      <div ref={boardRef} className="cluster-board">
-        {items.map((outfit, i) => {
-          const pos = positions[outfit.id] ?? { x: size.w / 2, y: size.h / 2 }
-          const isHover = hoverId === outfit.id && draggingId !== outfit.id
-          const isDrag = draggingId === outfit.id
+      <div ref={boardRef} className="cluster-board" data-testid="cluster-board">
+        {pieces.length === 0 ? (
+          <p className="cluster-board-empty">The moodboard is ready. Saved outfits land here as draggable pieces.</p>
+        ) : null}
+        {labels.map((label) =>
+          label ? (
+            <div
+              key={`label-${label.key}`}
+              className="cluster-group-label"
+              style={{ transform: `translate(${label.x}px, ${label.y}px) translate(-50%, -50%)` }}
+            >
+              {label.label}
+              <span>{label.count}</span>
+            </div>
+          ) : null,
+        )}
+        {pieces.map((piece, i) => {
+          const pos = positions[piece.key] ?? { x: size.w / 2, y: size.h / 2 }
+          const isHover = hoverKey === piece.key && draggingKey !== piece.key
+          const isDrag = draggingKey === piece.key
           const tilt = ((i % 5) - 2) * 1.4
           const hoverX = isHover ? hoverShift.x : 0
-          const hoverY = isHover ? hoverShift.y - 4 : 0
+          const hoverY = isHover ? hoverShift.y : 0
           return (
             <div
-              key={outfit.id}
+              key={piece.key}
               className={
                 'cluster-piece' +
                 (isDrag ? ' is-dragging' : '') +
                 (isHover ? ' is-hover' : '')
               }
+              data-piece={piece.key}
               style={{
-                transform: `translate(${pos.x + hoverX}px, ${pos.y + hoverY}px) translate(-50%, -50%) rotate(${isHover ? tilt + hoverX * 0.35 : tilt}deg)`,
+                transform: `translate(${pos.x + hoverX}px, ${pos.y + hoverY}px) translate(-50%, -50%) rotate(${isHover ? tilt + hoverX * 0.4 : tilt}deg) scale(${isHover ? 1.04 : 1})`,
                 zIndex: isDrag ? 8 : isHover ? 6 : 2 + (i % 3),
               }}
-              onPointerDown={(e) => onPointerDown(outfit.id, e)}
-              onPointerMove={(e) => onPiecePointerMove(outfit.id, e)}
-              onPointerUp={onPiecePointerUp}
-              onPointerCancel={onPiecePointerUp}
-              onPointerEnter={() => setHoverId(outfit.id)}
+              onPointerDown={(e) => onPointerDown(piece.key, piece.groupKey, e)}
+              onPointerEnter={() => {
+                if (draggingKey) return
+                setHoverKey(piece.key)
+                setHoverShift({ x: 0, y: -10 })
+              }}
+              onPointerMove={(e) => {
+                if (dragRef.current || hoverKey !== piece.key) return
+                const rect = e.currentTarget.getBoundingClientRect()
+                const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 16
+                const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 12 - 8
+                setHoverShift({ x: nx, y: ny })
+              }}
               onPointerLeave={() => {
-                if (hoverId === outfit.id) {
-                  setHoverId(null)
-                  setHoverShift({ x: 0, y: 0 })
+                if (hoverKey === piece.key) {
+                  setHoverKey(null)
+                  setHoverShift({ x: 0, y: -8 })
                 }
               }}
               role="button"
               tabIndex={0}
-              aria-label={`Move outfit from ${outfit.wornDate}`}
+              aria-label={`Move outfit from ${piece.outfit.wornDate}`}
             >
-              <OutfitThumb outfit={outfit} compact />
+              <OutfitThumb outfit={piece.outfit} compact />
             </div>
           )
         })}
