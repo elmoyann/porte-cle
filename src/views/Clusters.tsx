@@ -46,14 +46,23 @@ export function Clusters() {
   const { outfits, loading, error } = useOutfits()
   const [by, setBy] = useState<ClusterBy>('color')
   const groups = useMemo(() => groupOutfits(outfits, by), [outfits, by])
+  const boardGroups = useMemo(
+    () =>
+      groups.map(([key, items]) => ({
+        key,
+        label: key === 'untagged' ? 'Untagged' : clusterLabel(by, key),
+        items,
+      })),
+    [groups, by],
+  )
 
   return (
-    <section className="page clusters-page">
+    <section className="page clusters-page" data-clusters-ui="board">
       <header className="page-header">
         <h1>Clusters</h1>
         <p>
-          Drag pieces around. Pull one away to spread the cluster, or toward the
-          others to gather it. Hover to nudge a piece.
+          A draggable moodboard. Pieces stay grouped by color, season, or vibe.
+          Drag a piece, pull a group closer or farther, and hover to nudge it.
         </p>
         <div className="segmented" role="tablist" aria-label="Group by">
           {CLUSTER_OPTIONS.map((opt) => (
@@ -83,17 +92,7 @@ export function Clusters() {
         </div>
       ) : null}
 
-      <div className="moodboard">
-        {groups.map(([key, items]) => (
-          <section key={key} className="cluster-group">
-            <h2>
-              {key === 'untagged' ? 'Untagged' : clusterLabel(by, key)}
-              <span className="count">{items.length}</span>
-            </h2>
-            <ClusterBoard by={by} groupKey={key} items={items} />
-          </section>
-        ))}
-      </div>
+      {!loading ? <ClusterBoard by={by} groups={boardGroups} /> : null}
     </section>
   )
 }
