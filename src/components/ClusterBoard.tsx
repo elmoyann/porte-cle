@@ -42,6 +42,21 @@ function pieceKey(groupKey: string, outfitId: string): string {
   return `${groupKey}::${outfitId}`
 }
 
+function hashKey(value: string): number {
+  let hash = 0
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) >>> 0
+  return hash
+}
+
+function pieceSize(key: string): number {
+  const sizes = [96, 118, 142, 164]
+  return sizes[hashKey(key) % sizes.length]
+}
+
+function pieceTilt(key: string): number {
+  return ((hashKey(key) % 13) - 6) * 1.15
+}
+
 export function ClusterBoard({ by, groups }: Props) {
   const boardRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 720, h: 520 })
@@ -49,6 +64,7 @@ export function ClusterBoard({ by, groups }: Props) {
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const [hoverShift, setHoverShift] = useState<Point>({ x: 0, y: -8 })
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
+  const [showLines, setShowLines] = useState(() => localStorage.getItem('porte-cle-cluster-lines') !== 'off')
   const dragRef = useRef<DragState | null>(null)
   const positionsRef = useRef(positions)
   const sizeRef = useRef(size)
@@ -245,10 +261,45 @@ export function ClusterBoard({ by, groups }: Props) {
         <button type="button" className="btn ghost" onClick={resetLayout}>
           Reset
         </button>
+        <button
+          type="button"
+          className="btn ghost"
+          aria-pressed={showLines}
+          onClick={() => {
+            setShowLines((value) => {
+              const next = !value
+              localStorage.setItem('porte-cle-cluster-lines', next ? 'on' : 'off')
+              return next
+            })
+          }}
+        >
+          {showLines ? 'Hide lines' : 'Show lines'}
+        </button>
       </div>
       <div ref={boardRef} className="cluster-board" data-testid="cluster-board">
         {pieces.length === 0 ? (
           <p className="cluster-board-empty">The moodboard is ready. Saved outfits land here as draggable pieces.</p>
+        ) : null}
+        {showLines ? (
+          <svg className="cluster-lines" aria-hidden="true">
+            {groups.flatMap((group) => {
+              const keys = group.items.map((item) => pieceKey(group.key, item.id))
+              return keys.slice(1).map((key, index) => {
+                const from = positions[keys[index]]
+                const to = positions[key]
+                if (!from || !to) return null
+                return (
+                  <line
+                    key={`${keys[index]}-${key}`}
+                    x1={from.x}
+                    y1={from.y}
+                    x2={to.x}
+                    y2={to.y}
+                  />
+                )
+              })
+            })}
+          </svg>
         ) : null}
         {labels.map((label) =>
           label ? (
@@ -266,9 +317,10 @@ export function ClusterBoard({ by, groups }: Props) {
           const pos = positions[piece.key] ?? { x: size.w / 2, y: size.h / 2 }
           const isHover = hoverKey === piece.key && draggingKey !== piece.key
           const isDrag = draggingKey === piece.key
-          const tilt = ((i % 5) - 2) * 1.4
+          const tilt = pieceTilt(piece.key)
           const hoverX = isHover ? hoverShift.x : 0
           const hoverY = isHover ? hoverShift.y : 0
+          const width = pieceSize(piece.key)
           return (
             <div
               key={piece.key}
@@ -278,7 +330,9 @@ export function ClusterBoard({ by, groups }: Props) {
                 (isHover ? ' is-hover' : '')
               }
               data-piece={piece.key}
+              data-size={width}
               style={{
+                width,
                 transform: `translate(${pos.x + hoverX}px, ${pos.y + hoverY}px) translate(-50%, -50%) rotate(${isHover ? tilt + hoverX * 0.4 : tilt}deg) scale(${isHover ? 1.04 : 1})`,
                 zIndex: isDrag ? 8 : isHover ? 6 : 2 + (i % 3),
               }}

@@ -73,10 +73,9 @@ textarea {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(1200px 700px at 12% -10%, rgba(255, 255, 255, 0.55), transparent 60%),
-    radial-gradient(900px 600px at 90% 10%, rgba(201, 184, 168, 0.35), transparent 55%),
-    radial-gradient(800px 500px at 70% 100%, rgba(91, 122, 110, 0.18), transparent 50%),
-    linear-gradient(165deg, #eef2ec 0%, #e3e9e0 45%, #dfe6db 100%);
+    radial-gradient(1200px 700px at 12% -10%, rgba(255, 255, 255, 0.42), transparent 60%),
+    radial-gradient(900px 600px at 90% 10%, color-mix(in srgb, var(--blush) 35%, transparent), transparent 55%),
+    linear-gradient(165deg, var(--paper) 0%, var(--paper-deep) 100%);
   animation: breathe 18s var(--ease) infinite alternate;
 }
 
@@ -97,6 +96,44 @@ textarea {
   to {
     filter: saturate(1.05) brightness(1.02);
   }
+}
+
+.appearance {
+  position: relative;
+  margin-left: auto;
+}
+
+.appearance-toggle {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.88rem;
+}
+
+.appearance-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.45rem);
+  z-index: 20;
+  display: grid;
+  gap: 0.65rem;
+  min-width: 12.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist) 88%, white);
+  box-shadow: 0 12px 28px var(--shadow);
+}
+
+.appearance-panel label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.appearance-panel input[type='color'] {
+  width: 100%;
+  height: 2rem;
+  padding: 0.15rem;
+  cursor: pointer;
 }
 
 .topbar {
@@ -571,9 +608,23 @@ textarea {
   overflow: hidden;
   touch-action: none;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.38), transparent 62%),
-    color-mix(in srgb, var(--paper-deep) 42%, transparent);
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.28), transparent 64%),
+    color-mix(in srgb, var(--paper) 70%, #efe6d6);
   border: 1px solid var(--line);
+}
+
+.cluster-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cluster-lines line {
+  stroke: color-mix(in srgb, var(--ink) 28%, transparent);
+  stroke-width: 1;
 }
 
 .cluster-piece {
@@ -584,11 +635,14 @@ textarea {
   cursor: grab;
   user-select: none;
   touch-action: none;
+  padding: 6px 6px 16px;
+  background: color-mix(in srgb, white 82%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: 0 10px 22px var(--shadow);
   transition:
     transform 280ms var(--ease),
     filter 220ms var(--ease),
     box-shadow 220ms var(--ease);
-  filter: drop-shadow(0 10px 18px var(--shadow));
 }
 
 .cluster-piece .outfit-thumb {
