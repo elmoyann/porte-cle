@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { OutfitThumb } from '../components/OutfitThumb'
+import { ClusterBoard } from '../components/ClusterBoard'
 import { useOutfits } from '../hooks/useOutfits'
 import { CLUSTER_OPTIONS, COLORS, SEASONS, VIBES } from '../lib/labels'
 import type { ClusterBy, Outfit } from '../types'
@@ -51,7 +51,10 @@ export function Clusters() {
     <section className="page clusters-page">
       <header className="page-header">
         <h1>Clusters</h1>
-        <p>Same journal, sorted into a soft moodboard.</p>
+        <p>
+          Drag pieces around. Pull one away to spread the cluster, or toward the
+          others to gather it. Hover to nudge a piece.
+        </p>
         <div className="segmented" role="tablist" aria-label="Group by">
           {CLUSTER_OPTIONS.map((opt) => (
             <button
@@ -87,13 +90,7 @@ export function Clusters() {
               {key === 'untagged' ? 'Untagged' : clusterLabel(by, key)}
               <span className="count">{items.length}</span>
             </h2>
-            <ul className="cluster-grid">
-              {items.map((outfit) => (
-                <li key={`${key}-${outfit.id}`}>
-                  <OutfitThumb outfit={outfit} compact />
-                </li>
-              ))}
-            </ul>
+            <ClusterBoard by={by} groupKey={key} items={items} />
           </section>
         ))}
       </div>
