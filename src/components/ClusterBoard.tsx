@@ -128,16 +128,21 @@ export function ClusterBoard({ by, groups }: Props) {
     const next: ClusterPositions = { ...positionsRef.current, [drag.pieceKey]: nextPos }
 
     if (neighborEntries.length > 0) {
-      const ncx = neighborEntries.reduce((s, [, p]) => s + p.x, 0) / neighborEntries.length
-      const ncy = neighborEntries.reduce((s, [, p]) => s + p.y, 0) / neighborEntries.length
-      const startDist = Math.hypot(drag.origin.x - ncx, drag.origin.y - ncy) || 1
-      const nowDist = Math.hypot(nextPos.x - ncx, nextPos.y - ncy)
-      const factor = Math.min(1.7, Math.max(0.55, nowDist / startDist))
+      // Include the dragged piece so a two-piece group still has a center
+      // that is not the neighbor itself. Scaling around the neighbor alone
+      // leaves that neighbor in place.
+      const starts = [drag.origin, ...neighborEntries.map(([, p]) => p)]
+      const cx = starts.reduce((s, p) => s + p.x, 0) / starts.length
+      const cy = starts.reduce((s, p) => s + p.y, 0) / starts.length
+      const startDist = Math.hypot(drag.origin.x - cx, drag.origin.y - cy)
+      const nowDist = Math.hypot(nextPos.x - cx, nextPos.y - cy)
+      const factor =
+        startDist < 8 ? 1 : Math.min(1.7, Math.max(0.55, nowDist / startDist))
       for (const [oid, start] of neighborEntries) {
         next[oid] = clampPoint(
           {
-            x: ncx + (start.x - ncx) * factor,
-            y: ncy + (start.y - ncy) * factor,
+            x: cx + (start.x - cx) * factor,
+            y: cy + (start.y - cy) * factor,
           },
           w,
           h,
