@@ -61,6 +61,11 @@ export interface BackupPayload {
   inspirations: Array<
     Omit<Inspiration, 'imageBlob'> & { imageDataUrl?: string }
   >
+  appearance?: {
+    background: string
+    fontColor: string
+    font: string
+  }
 }
 
 export type ClusterBy = 'color' | 'season' | 'vibe'

@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { applyAppearance, loadAppearance } from '../lib/appearance'
+import { AppearanceControls } from './AppearanceControls'
 
 const links = [
   { to: '/', label: 'Home', end: true },
@@ -9,6 +12,10 @@ const links = [
 ]
 
 export function Layout() {
+  useEffect(() => {
+    applyAppearance(loadAppearance())
+  }, [])
+
   return (
     <div className="shell">
       <div className="atmosphere" aria-hidden="true" />
@@ -30,6 +37,7 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <AppearanceControls />
       </header>
       <main className="main">
         <Outlet />

@@ -1,5 +1,6 @@
 import { listInspirations, listOutfits, replaceAll } from '../db'
 import type { BackupPayload, Inspiration, Outfit } from '../types'
+import { applyAppearance, loadAppearance, normalizeAppearance, saveAppearance } from './appearance'
 
 async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -38,6 +39,7 @@ export async function exportBackup(): Promise<BackupPayload> {
     exportedAt: new Date().toISOString(),
     outfits: outfitsOut,
     inspirations: inspirationsOut,
+    appearance: loadAppearance(),
   }
 }
 
@@ -61,6 +63,13 @@ export async function importBackup(payload: BackupPayload): Promise<void> {
   )
 
   await replaceAll(outfits, inspirations)
+
+  if (payload.appearance) {
+    const appearance = normalizeAppearance(payload.appearance)
+    saveAppearance(appearance)
+    applyAppearance(appearance)
+    window.dispatchEvent(new Event('porte-cle-appearance'))
+  }
 }
 
 export function downloadBackupJson(payload: BackupPayload): void {

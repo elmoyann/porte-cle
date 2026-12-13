@@ -1,7 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { applyAppearance, loadAppearance } from './lib/appearance'
 import './index.css'
+
+applyAppearance(loadAppearance())
 
 const ASSET_RE = /assets\/index-[^"' ]+\.js/
 

@@ -7,7 +7,7 @@ export interface ClusterPositions {
   [pieceKey: string]: Point
 }
 
-const STORAGE_PREFIX = 'porte-cle-cluster-board-v3:'
+const STORAGE_PREFIX = 'porte-cle-cluster-board-v4:'
 
 export const PIECE_PAD_X = 78
 export const PIECE_PAD_Y = 108
@@ -111,12 +111,14 @@ export function defaultGroupedPositions(
     const lcy = localH / 2
     const spread = Math.min(0.85, Math.max(0.42, Math.min(cellW, cellH) / 280))
 
-    group.ids.forEach((id) => {
+    group.ids.forEach((id, index) => {
       const p = local[id] ?? { x: lcx, y: lcy }
+      const jitterX = (((id.charCodeAt(0) + index * 17) % 9) - 4) * 7
+      const jitterY = (((id.charCodeAt(id.length - 1) + index * 11) % 7) - 3) * 8
       positions[pieceKey(group.key, id)] = clampPoint(
         {
-          x: cx + (p.x - lcx) * spread,
-          y: cy + (p.y - lcy) * spread,
+          x: cx + (p.x - lcx) * spread * 0.72 + jitterX,
+          y: cy + (p.y - lcy) * spread * 0.72 + jitterY,
         },
         width,
         height,
