@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useObjectUrl } from '../hooks/useObjectUrl'
 import { useOutfits } from '../hooks/useOutfits'
@@ -144,7 +145,7 @@ function DayLightbox({
       ? outfitLabel(outfits[0])
       : `${outfits.length} outfits`
 
-  return (
+  return createPortal(
     <div
       className="photo-lightbox"
       role="dialog"
@@ -169,7 +170,8 @@ function DayLightbox({
           <EnlargedOutfit key={outfit.id} outfit={outfit} />
         ))}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -264,6 +266,7 @@ export function Calendar() {
                   (isToday ? ' is-today' : '') +
                   (dayOutfits.length > 0 ? ' has-outfits' : '')
                 }
+                data-day={cell.iso}
                 onClick={() => {
                   if (dayOutfits.length > 0) setOpenDay(cell.iso)
                 }}
